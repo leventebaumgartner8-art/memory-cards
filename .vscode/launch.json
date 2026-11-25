@@ -1,0 +1,25 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "starter",
+            "cwd": "starter",
+            "request": "launch",
+            "type": "dart"
+        },
+        {
+            "name": "starter (profile mode)",
+            "cwd": "starter",
+            "request": "launch",
+            "type": "dart",
+            "flutterMode": "profile"
+        },
+        {
+            "name": "starter (release mode)",
+            "cwd": "starter",
+            "request": "launch",
+            "type": "dart",
+            "flutterMode": "release"
+        }
+    ]
+}
