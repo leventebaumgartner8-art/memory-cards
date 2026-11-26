@@ -4,6 +4,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import '../data/sample_entries.dart';
 import '../models/entry.dart';
+import '../utils/location_service.dart';
+import '../utils/theme_service.dart';
 
 class CreateEntryScreen extends StatefulWidget {
   const CreateEntryScreen({super.key});
@@ -15,12 +17,15 @@ class CreateEntryScreen extends StatefulWidget {
 class _CreateEntryScreenState extends State<CreateEntryScreen> {
   final _titleController = TextEditingController();
   final _textController = TextEditingController();
+  final _locationController = TextEditingController();
 
   DateTime _selectedDate = DateTime.now();
 
   final Set<String> _selectedTags = {};
 
-  String? _imagePath;
+  final List<String> _imagePaths = [];
+
+  bool _detectingLocation = true;
 
   @override
   void initState() {
@@ -28,13 +33,41 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
     _titleController.addListener(() {
       setState(() {});
     });
+    _detectLocation(manual: false);
   }
 
   @override
   void dispose() {
     _titleController.dispose();
     _textController.dispose();
+    _locationController.dispose();
     super.dispose();
+  }
+
+  Future<void> _detectLocation({required bool manual}) async {
+    final place = await detectPlaceName();
+    if (!mounted) return;
+
+    setState(() {
+      _detectingLocation = false;
+      if (place != null &&
+          (manual || _locationController.text.trim().isEmpty)) {
+        _locationController.text = place;
+      }
+    });
+
+    if (place == null && manual) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not detect your location. Type it in manually.'),
+        ),
+      );
+    }
+  }
+
+  void _onDetectPressed() {
+    setState(() => _detectingLocation = true);
+    _detectLocation(manual: true);
   }
 
   Future<void> _pickDate() async {
@@ -52,14 +85,13 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
     }
   }
 
-  Future<void> _pickPhoto() async {
+  Future<void> _pickPhotos() async {
     final picker = ImagePicker();
-    final picked = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 80,
-    );
-    if (picked != null) {
-      setState(() => _imagePath = picked.path);
+    final picked = await picker.pickMultiImage(imageQuality: 80);
+    if (picked.isNotEmpty) {
+      setState(() {
+        _imagePaths.addAll(picked.map((file) => file.path));
+      });
     }
   }
 
@@ -76,13 +108,16 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
       return;
     }
 
+    final location = _locationController.text.trim();
+
     final newEntry = Entry(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       title: title,
       text: _textController.text.trim(),
       date: _selectedDate,
       tags: _selectedTags.toList(),
-      imagePath: _imagePath,
+      imagePaths: List.of(_imagePaths),
+      location: location.isEmpty ? null : location,
     );
 
     Navigator.pop(context, newEntry);
@@ -90,6 +125,8 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final appearance = appearanceNotifier.value;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('New Memory'),
@@ -135,6 +172,31 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
               ),
             ),
             const SizedBox(height: 16),
+            TextField(
+              controller: _locationController,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(
+                labelText: 'Location',
+                hintText: 'Where did this happen?',
+                prefixIcon: const Icon(Icons.location_on_outlined),
+                border: const OutlineInputBorder(),
+                suffixIcon: _detectingLocation
+                    ? const Padding(
+                  padding: EdgeInsets.all(14),
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+                    : IconButton(
+                  icon: const Icon(Icons.my_location),
+                  tooltip: 'Use current location',
+                  onPressed: _onDetectPressed,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
             OutlinedButton.icon(
               onPressed: _pickDate,
               icon: const Icon(Icons.calendar_today),
@@ -152,6 +214,8 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
                 return FilterChip(
                   label: Text(tag),
                   selected: _selectedTags.contains(tag),
+                  selectedColor:
+                  appearance.tagColor(tag).withValues(alpha: 0.3),
                   onSelected: (selected) {
                     setState(() {
                       if (selected) {
@@ -165,27 +229,66 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
               }).toList(),
             ),
             const SizedBox(height: 16),
-            if (_imagePath != null) ...[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.file(
-                  File(_imagePath!),
-                  height: 200,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
+            const Text(
+              'Photos',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            if (_imagePaths.isNotEmpty) ...[
+              SizedBox(
+                height: 110,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _imagePaths.length,
+                  separatorBuilder: (context, index) =>
+                  const SizedBox(width: 8),
+                  itemBuilder: (context, index) {
+                    return Stack(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.file(
+                            File(_imagePaths[index]),
+                            width: 110,
+                            height: 110,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                        Positioned(
+                          top: 4,
+                          right: 4,
+                          child: GestureDetector(
+                            onTap: () {
+                              setState(() => _imagePaths.removeAt(index));
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.all(4),
+                              decoration: const BoxDecoration(
+                                color: Colors.black54,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.close,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
-              TextButton.icon(
-                onPressed: () => setState(() => _imagePath = null),
-                icon: const Icon(Icons.delete_outline),
-                label: const Text('Remove photo'),
+              const SizedBox(height: 8),
+            ],
+            OutlinedButton.icon(
+              onPressed: _pickPhotos,
+              icon: const Icon(Icons.add_photo_alternate_outlined),
+              label: Text(
+                _imagePaths.isEmpty ? 'Add Photos' : 'Add more photos',
               ),
-            ] else
-              OutlinedButton.icon(
-                onPressed: _pickPhoto,
-                icon: const Icon(Icons.photo_library),
-                label: const Text('Add Photo'),
-              ),
+            ),
           ],
         ),
       ),

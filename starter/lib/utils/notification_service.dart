@@ -1,37 +1,29 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:timezone/data/latest.dart' as tz;
+import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
 class NotificationService {
-  // Singleton: only one instance of this class will ever exist.
-  // Access it anywhere with NotificationService.instance
-  static final NotificationService instance = NotificationService._();
   NotificationService._();
+  static final NotificationService instance = NotificationService._();
 
-  final _plugin = FlutterLocalNotificationsPlugin();
+  final FlutterLocalNotificationsPlugin _plugin =
+  FlutterLocalNotificationsPlugin();
 
-  // SharedPreferences keys
   static const _enabledKey = 'reminder_enabled';
   static const _hourKey = 'reminder_hour';
   static const _minuteKey = 'reminder_minute';
 
-  /// Call this once when the app starts (in main.dart)
   Future<void> init() async {
     tz.initializeTimeZones();
-    // The timezone package starts in UTC. Set the local time zone of the course
-    // (Germany) — otherwise the reminder arrives one or two hours late.
     tz.setLocalLocation(tz.getLocation('Europe/Berlin'));
 
-    const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
-    const iosSettings = DarwinInitializationSettings();
-    await _plugin.initialize(
-      const InitializationSettings(android: androidSettings, iOS: iosSettings),
+    const settings = InitializationSettings(
+      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
     );
+    await _plugin.initialize(settings);
   }
 
-  /// Ask the user to allow notifications (needed on Android 13+).
-  /// Returns true if notifications are allowed.
   Future<bool> requestPermission() async {
     final android = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
@@ -39,13 +31,11 @@ class NotificationService {
     return granted ?? true;
   }
 
-  /// Read the saved reminder state from storage
   Future<bool> isReminderEnabled() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getBool(_enabledKey) ?? false;
   }
 
-  /// Read the saved reminder time from storage
   Future<({int hour, int minute})> getReminderTime() async {
     final prefs = await SharedPreferences.getInstance();
     return (
@@ -54,54 +44,43 @@ class NotificationService {
     );
   }
 
-  /// Schedule a daily reminder and save the state
   Future<void> scheduleReminder(int hour, int minute) async {
-    // Save to storage
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_enabledKey, true);
-    await prefs.setInt(_hourKey, hour);
-    await prefs.setInt(_minuteKey, minute);
-
-    // Calculate the next occurrence of this time
     final now = tz.TZDateTime.now(tz.local);
-    var scheduledDate = tz.TZDateTime(
-      tz.local,
-      now.year,
-      now.month,
-      now.day,
-      hour,
-      minute,
-    );
-    // If the time has already passed today, schedule for tomorrow
-    if (scheduledDate.isBefore(now)) {
-      scheduledDate = scheduledDate.add(const Duration(days: 1));
+    var scheduled =
+    tz.TZDateTime(tz.local, now.year, now.month, now.day, hour, minute);
+    if (scheduled.isBefore(now)) {
+      scheduled = scheduled.add(const Duration(days: 1));
     }
 
     await _plugin.zonedSchedule(
-      0, // notification ID
+      0,
       'Memory Cards',
-      'Time to write today\'s memory!',
-      scheduledDate,
+      'What did you experience today? Save a memory!',
+      scheduled,
       const NotificationDetails(
         android: AndroidNotificationDetails(
           'daily_reminder',
-          'Daily Reminder',
-          channelDescription: 'Reminds you to write a memory each day',
+          'Daily reminder',
+          channelDescription: 'A daily reminder to write a memory',
           importance: Importance.high,
+          priority: Priority.high,
         ),
-        iOS: DarwinNotificationDetails(),
       ),
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       uiLocalNotificationDateInterpretation:
       UILocalNotificationDateInterpretation.absoluteTime,
-      matchDateTimeComponents: DateTimeComponents.time, // Repeat daily
+      matchDateTimeComponents: DateTimeComponents.time,
     );
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_enabledKey, true);
+    await prefs.setInt(_hourKey, hour);
+    await prefs.setInt(_minuteKey, minute);
   }
 
-  /// Cancel the reminder and save the state
   Future<void> cancelReminder() async {
+    await _plugin.cancel(0);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_enabledKey, false);
-    await _plugin.cancel(0);
   }
 }

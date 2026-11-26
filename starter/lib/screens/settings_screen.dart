@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../utils/notification_service.dart';
 import '../utils/theme_service.dart';
+import 'appearance_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -65,19 +66,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final appearance = appearanceNotifier.value;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Settings'),
       ),
-      body: Column(
+      body: ListView(
         children: [
           SwitchListTile(
             secondary: const Icon(Icons.dark_mode_outlined),
             title: const Text('Dark mode'),
-            value: themeModeNotifier.value == ThemeMode.dark,
+            value: appearance.darkMode,
             onChanged: (value) {
-              setDarkMode(value);
+              updateAppearance(appearance.copyWith(darkMode: value));
               setState(() {});
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.palette_outlined),
+            title: const Text('Colors'),
+            subtitle: const Text('Accent, background, cards and tags'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const AppearanceScreen(),
+                ),
+              );
             },
           ),
           const Divider(),

@@ -4,6 +4,7 @@ import '../utils/storage.dart';
 import '../widgets/empty_message.dart';
 import '../widgets/entry_card.dart';
 import 'create_entry_screen.dart';
+import 'entry_detail_screen.dart';
 import 'settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -43,6 +44,14 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  void _openDetail(Entry entry) {
+    _collapse();
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => EntryDetailScreen(entry: entry)),
+    );
+  }
+
   Future<void> _openCreateScreen() async {
     _collapse();
     final newEntry = await Navigator.push<Entry>(
@@ -64,7 +73,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final query = _searchQuery.toLowerCase();
     return _entries.where((entry) {
       return entry.title.toLowerCase().contains(query) ||
-          entry.text.toLowerCase().contains(query);
+          entry.text.toLowerCase().contains(query) ||
+          (entry.location ?? '').toLowerCase().contains(query);
     }).toList();
   }
 
@@ -133,7 +143,8 @@ class _HomeScreenState extends State<HomeScreen> {
           child: EntryCard(
             entry: entry,
             isExpanded: _expandedId == entry.id,
-            onTap: () => _toggleExpanded(entry.id),
+            onTap: () => _openDetail(entry),
+            onToggleExpand: () => _toggleExpanded(entry.id),
           ),
         );
       },
