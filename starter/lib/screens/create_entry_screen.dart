@@ -8,7 +8,9 @@ import '../utils/location_service.dart';
 import '../utils/theme_service.dart';
 
 class CreateEntryScreen extends StatefulWidget {
-  const CreateEntryScreen({super.key});
+  final Entry? entry;
+
+  const CreateEntryScreen({super.key, this.entry});
 
   @override
   State<CreateEntryScreen> createState() => _CreateEntryScreenState();
@@ -25,15 +27,32 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
 
   final List<String> _imagePaths = [];
 
-  bool _detectingLocation = true;
+  bool _detectingLocation = false;
+
+  bool get _isEditing => widget.entry != null;
 
   @override
   void initState() {
     super.initState();
+
+    final existing = widget.entry;
+    if (existing != null) {
+      _titleController.text = existing.title;
+      _textController.text = existing.text;
+      _locationController.text = existing.location ?? '';
+      _selectedDate = existing.date;
+      _selectedTags.addAll(existing.tags);
+      _imagePaths.addAll(existing.imagePaths);
+    }
+
     _titleController.addListener(() {
       setState(() {});
     });
-    _detectLocation(manual: false);
+
+    if (!_isEditing) {
+      _detectingLocation = true;
+      _detectLocation(manual: false);
+    }
   }
 
   @override
@@ -71,11 +90,12 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
   }
 
   Future<void> _pickDate() async {
+    final now = DateTime.now();
     final picked = await showDatePicker(
       context: context,
-      initialDate: _selectedDate,
+      initialDate: _selectedDate.isAfter(now) ? now : _selectedDate,
       firstDate: DateTime(2020),
-      lastDate: DateTime.now(),
+      lastDate: now,
     );
 
     if (picked != null) {
@@ -110,8 +130,8 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
 
     final location = _locationController.text.trim();
 
-    final newEntry = Entry(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
+    final savedEntry = Entry(
+      id: widget.entry?.id ?? DateTime.now().millisecondsSinceEpoch.toString(),
       title: title,
       text: _textController.text.trim(),
       date: _selectedDate,
@@ -120,7 +140,7 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
       location: location.isEmpty ? null : location,
     );
 
-    Navigator.pop(context, newEntry);
+    Navigator.pop(context, savedEntry);
   }
 
   @override
@@ -129,7 +149,7 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('New Memory'),
+        title: Text(_isEditing ? 'Edit Memory' : 'New Memory'),
         actions: [
           TextButton(
             onPressed: _save,
@@ -252,6 +272,16 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
                             width: 110,
                             height: 110,
                             fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) =>
+                                Container(
+                                  width: 110,
+                                  height: 110,
+                                  color: Colors.grey.shade300,
+                                  child: const Icon(
+                                    Icons.broken_image_outlined,
+                                    color: Colors.grey,
+                                  ),
+                                ),
                           ),
                         ),
                         Positioned(

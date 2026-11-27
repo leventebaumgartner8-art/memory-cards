@@ -3,22 +3,48 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/entry.dart';
 import '../utils/theme_service.dart';
+import 'create_entry_screen.dart';
 
 class EntryDetailScreen extends StatefulWidget {
   final Entry entry;
+  final ValueChanged<Entry>? onEdited;
 
-  const EntryDetailScreen({super.key, required this.entry});
+  const EntryDetailScreen({super.key, required this.entry, this.onEdited});
 
   @override
   State<EntryDetailScreen> createState() => _EntryDetailScreenState();
 }
 
 class _EntryDetailScreenState extends State<EntryDetailScreen> {
+  late Entry _entry;
   int _currentImage = 0;
 
   @override
+  void initState() {
+    super.initState();
+    _entry = widget.entry;
+  }
+
+  Future<void> _edit() async {
+    final updated = await Navigator.push<Entry>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => CreateEntryScreen(entry: _entry),
+      ),
+    );
+
+    if (updated == null) return;
+
+    setState(() {
+      _entry = updated;
+      _currentImage = 0;
+    });
+    widget.onEdited?.call(updated);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final entry = widget.entry;
+    final entry = _entry;
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
     final appearance = appearanceNotifier.value;
@@ -28,6 +54,13 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Memory'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.edit_outlined),
+            tooltip: 'Edit',
+            onPressed: _edit,
+          ),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
@@ -36,6 +69,7 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
             SizedBox(
               height: 300,
               child: PageView.builder(
+                key: ValueKey(entry.imagePaths.join('|')),
                 itemCount: entry.imagePaths.length,
                 onPageChanged: (index) {
                   setState(() => _currentImage = index);

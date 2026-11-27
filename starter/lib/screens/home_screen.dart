@@ -44,11 +44,27 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  void _updateEntry(Entry updated) {
+    final index = _entries.indexWhere((e) => e.id == updated.id);
+    if (index == -1) return;
+
+    setState(() {
+      _entries[index] = updated;
+      _entries.sort((a, b) => b.date.compareTo(a.date));
+    });
+    saveEntries(_entries);
+  }
+
   void _openDetail(Entry entry) {
     _collapse();
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (context) => EntryDetailScreen(entry: entry)),
+      MaterialPageRoute(
+        builder: (context) => EntryDetailScreen(
+          entry: entry,
+          onEdited: _updateEntry,
+        ),
+      ),
     );
   }
 
